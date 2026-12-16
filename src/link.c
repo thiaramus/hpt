@@ -263,10 +263,25 @@ int linkArea(s_area * area, int netMail)
     if(harea)
     {
         w_log(LL_LINKING, "Linking area %s", area->areaName);
+        jam    = !!(area->msgbType & MSGTYPE_JAM);
+        sqlite = !!(area->msgbType & MSGTYPE_SQLITE);
+
+        if(sqlite && MsgLock(harea) != 0)
+        {
+            w_log(LL_ERR, "could not lock area %s", area->areaName);
+            MsgCloseArea(harea);
+            return 0;
+        }
+
         msgsNum = MsgGetNumMsg(harea);
 
         if(msgsNum < 2)    /* Really nothing to link */
         {
+            if(sqlite && harea->locked)
+            {
+                MsgUnlock(harea);
+            }
+
             MsgCloseArea(harea);
             return 0;
         }
@@ -295,8 +310,6 @@ int linkArea(s_area * area, int netMail)
         ctl = (byte *)safe_malloc(cctlen = 1);  /* Some libs doesn't accept relloc(NULL, ..
                                                  * So let it be initalized
                                                  */
-        jam      = !!(area->msgbType & MSGTYPE_JAM);
-        sqlite   = !!(area->msgbType & MSGTYPE_SQLITE);
         tree_jam = jam || sqlite;
 
         /* Area linking is done in three passes */
@@ -393,6 +406,15 @@ int linkArea(s_area * area, int netMail)
                     MsgCloseMsg(hmsg);
                     MsgCloseArea(harea);
                 }
+                else if(sqlite)
+                {
+                    if(harea->locked)
+                    {
+                        MsgUnlock(harea);
+                    }
+
+                    MsgCloseArea(harea);
+                }
 
                 return 0;
             }
@@ -419,7 +441,15 @@ int linkArea(s_area * area, int netMail)
 
             if(tree_jam)
             {
-                curr->hdr.jamhdr = jam ? jh_cur : memdup(jh_cur, sizeof(JAMHDR));
+                if(jam)
+                {
+                    curr->hdr.jamhdr = jh_cur;
+                }
+                else
+                {
+                    curr->hdr.jamhdr = (JAMHDR *)safe_malloc(sizeof(JAMHDR));
+                    memcpy(curr->hdr.jamhdr, jh_cur, sizeof(JAMHDR));
+                }
 
                 if(linkJamByCRC)
                 {
@@ -547,11 +577,6 @@ int linkArea(s_area * area, int netMail)
         }
 
         /* Pass 3rd : write information back to msgbase */
-        if(sqlite)
-        {
-            MsgLock(harea);
-        }
-
         for(i = 0; i < msgsNum; i++)
         {
             int j;
