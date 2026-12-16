@@ -1141,7 +1141,10 @@ void scanNMArea(s_area * area)
     }
     else
     {
-        w_log(LL_ERR, "Could not open NetmailArea %s", area->areaName);
+        if(checkAreaSupported(area))
+        {
+            w_log(LL_ERR, "Could not open NetmailArea %s", area->areaName);
+        }
     } /* endif */
 }
 void writeScanStatToLog(void)

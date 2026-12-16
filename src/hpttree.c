@@ -411,7 +411,19 @@ void buildAreaTree(s_area * area)
     }
     else
     {
-        fprintf(outlog, "\nCould not open area %s\n", area->areaName);
+        word base_type = (word)(area->msgbType & MSGTYPE_STORAGES);
+
+        if(base_type != 0 && (MsgSupportedTypes() & base_type) != base_type)
+        {
+            fprintf(outlog,
+                    "\nArea %s uses storage type (0x%02x) unsupported by this build of smapi\n",
+                    area->areaName,
+                    (unsigned)base_type);
+        }
+        else
+        {
+            fprintf(outlog, "\nCould not open area %s\n", area->areaName);
+        }
     }
 } /* buildAreaTree */
 

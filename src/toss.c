@@ -365,7 +365,10 @@ int putMsgInArea(s_area * echo, s_message * msg, int strip, dword forceattr)
     }
     else
     {
-        w_log(LL_ERR, "Could not open/create EchoArea %s!", echo->fileName);
+        if(checkAreaSupported(echo))
+        {
+            w_log(LL_ERR, "Could not open/create EchoArea %s!", echo->fileName);
+        }
     }
 
     /* endif */
@@ -1666,7 +1669,10 @@ int processNMMsg(s_message * msg,
     else
     {
         fprintf(stderr, "msgapierr - %u\n", msgapierr);
-        w_log(LL_ERR, "Could not open NetmailArea %s", area->areaName);
+        if(checkAreaSupported(area))
+        {
+            w_log(LL_ERR, "Could not open NetmailArea %s", area->areaName);
+        }
     } /* endif */
 
     return rc;
@@ -3649,6 +3655,9 @@ void tossFromBadArea(char force)
     }
     else
     {
-        w_log(LL_ERR, "Could not open %s", config->badArea.fileName);
+        if(checkAreaSupported(&config->badArea))
+        {
+            w_log(LL_ERR, "Could not open %s", config->badArea.fileName);
+        }
     }
 } /* tossFromBadArea */

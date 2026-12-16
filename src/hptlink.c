@@ -765,7 +765,19 @@ void linkArea(s_area * area)
     }
     else
     {
-        w_log(LL_ERR, "Could not open area %s", area->areaName);
+        word base_type = (word)(area->msgbType & MSGTYPE_STORAGES);
+
+        if(base_type != 0 && (MsgSupportedTypes() & base_type) != base_type)
+        {
+            w_log(LL_ERR,
+                  "Area %s uses storage type (0x%02x) unsupported by this build of smapi",
+                  area->areaName,
+                  (unsigned)base_type);
+        }
+        else
+        {
+            w_log(LL_ERR, "Could not open area %s", area->areaName);
+        }
     }
 } /* linkArea */
 

@@ -652,7 +652,10 @@ int linkArea(s_area * area, int netMail)
     }
     else
     {
-        w_log(LL_ERR, "could not open area %s", area->areaName);
+        if(checkAreaSupported(area))
+        {
+            w_log(LL_ERR, "could not open area %s", area->areaName);
+        }
         return 0;
     }
 

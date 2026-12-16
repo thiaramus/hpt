@@ -295,7 +295,10 @@ void scanEMArea(s_area * echo)
     }
     else
     {
-        w_log(LL_SCANNING, "Could not open %s", echo->fileName);
+        if(checkAreaSupported(echo))
+        {
+            w_log(LL_SCANNING, "Could not open %s", echo->fileName);
+        }
     } /* endif */
 } /* scanEMArea */
 
@@ -469,7 +472,10 @@ int rescanEMArea(s_area * echo, s_arealink * arealink, long rescanCount, long re
     }
     else
     {
-        w_log(LL_ERR, "Could not open %s: %s", echo->fileName, strerror(errno));
+        if(checkAreaSupported(echo))
+        {
+            w_log(LL_ERR, "Could not open %s: %s", echo->fileName, strerror(errno));
+        }
     }
 
     return rc;

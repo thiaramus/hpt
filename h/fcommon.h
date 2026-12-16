@@ -107,3 +107,4 @@ char * safe_strdup(const char * src);
 #endif // ifndef _FCOMMON_H
 
 void writeEchoTossLogEntry(char * areaName);
+int checkAreaSupported(const s_area * area);

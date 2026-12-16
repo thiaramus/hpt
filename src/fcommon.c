@@ -80,6 +80,7 @@
 #include <huskylib/recode.h>
 #include <huskylib/crc.h>
 
+#include <smapi/msgapi.h>
 #include <fidoconf/fidoconf.h>
 #include <fidoconf/common.h>
 
@@ -817,4 +818,27 @@ void writeEchoTossLogEntry(char * areaName)
             fclose(f);
         }
     }
+}
+
+int checkAreaSupported(const s_area * area)
+{
+    word base_type;
+
+    if(!area)
+    {
+        return 0;
+    }
+
+    base_type = (word)(area->msgbType & MSGTYPE_STORAGES);
+
+    if(base_type != 0 && (MsgSupportedTypes() & base_type) != base_type)
+    {
+        w_log(LL_ERR,
+              "Area %s uses storage type (0x%02x) unsupported by this build of smapi",
+              area->areaName ? area->areaName : "(unnamed)",
+              (unsigned)base_type);
+        return 0;
+    }
+
+    return 1;
 }
