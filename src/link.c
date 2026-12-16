@@ -57,6 +57,7 @@
 
 #include <smapi/msgapi.h>
 #include <smapi/api_jam.h>
+#include <smapi/api_sq3.h>
 
 #include <fidoconf/fidoconf.h>
 #include <fidoconf/common.h>
@@ -241,7 +242,7 @@ int linkArea(s_area * area, int netMail)
     struct hashinfo * hash;
     byte * ctl;
     char * msgId;
-    int jam;
+    int jam, sqlite, tree_jam;
     s_msginfo * curr;
 
     if(area->msgbType == MSGTYPE_PASSTHROUGH)
@@ -294,21 +295,35 @@ int linkArea(s_area * area, int netMail)
         ctl = (byte *)safe_malloc(cctlen = 1);  /* Some libs doesn't accept relloc(NULL, ..
                                                  * So let it be initalized
                                                  */
-        jam = !!(area->msgbType & MSGTYPE_JAM);
+        jam      = !!(area->msgbType & MSGTYPE_JAM);
+        sqlite   = !!(area->msgbType & MSGTYPE_SQLITE);
+        tree_jam = jam || sqlite;
 
         /* Area linking is done in three passes */
         /* Pass 1st : read all message information in memory */
         for(i = 1; i <= msgsNum; i++)
         {
-            if(jam)
+            JAMHDR hdr_tmp;
+            JAMHDR * jh_cur = NULL;
+
+            if(tree_jam)
             {
+                jh_cur = jam ? Jam_GetHdr(harea, i) :
+                         (Sqlite_GetHdr(harea, i, &hdr_tmp) == 0 ? &hdr_tmp : NULL);
+
+                if(jh_cur == NULL)
+                {
+                    continue;
+                }
+
                 if(linkJamByCRC)
                 {
-                    msgId = crc2str(Jam_GetHdr(harea, i)->MsgIdCRC);
+                    msgId = crc2str(jh_cur->MsgIdCRC);
                 }
                 else
                 {
-                    msgId = Jam_GetKludge(harea, i, JAMSFLD_MSGID);
+                    msgId = jam ? Jam_GetKludge(harea, i, JAMSFLD_MSGID) :
+                            Sqlite_GetKludge(harea, i, JAMSFLD_MSGID);
                     stripDomain(msgId);
                 }
             }
@@ -349,7 +364,7 @@ int linkArea(s_area * area, int netMail)
             {
                 w_log(LL_WARN, "msg %ld hasn't got any MSGID, replying is not possible", i);
 
-                if(!jam)
+                if(!tree_jam)
                 {
                     MsgCloseMsg(hmsg);
                 }
@@ -363,7 +378,7 @@ int linkArea(s_area * area, int netMail)
                           hashNums,
                           msgId,
                           i,
-                          (jam && linkJamByCRC) ? Jam_GetHdr(harea, i)->MsgIdCRC : 0);
+                          (tree_jam && linkJamByCRC) ? jh_cur->MsgIdCRC : 0);
 
             if(curr == NULL)
             {
@@ -372,7 +387,7 @@ int linkArea(s_area * area, int netMail)
                 /*  FIXME : remove blocks themselves */
                 nfree(msgId);
 
-                if(!jam)
+                if(!tree_jam)
                 {
                     nfree(ctl);
                     MsgCloseMsg(hmsg);
@@ -386,11 +401,11 @@ int linkArea(s_area * area, int netMail)
             {
                 w_log(LL_DEBUGB, "msg %ld has dupes in msgbase: thrown out from reply chain", i);
 
-                if(!jam)
+                if(!tree_jam)
                 {
                     MsgCloseMsg(hmsg);
-                    nfree(msgId);
                 }
+                nfree(msgId);
 
                 continue;
             }
@@ -402,9 +417,9 @@ int linkArea(s_area * area, int netMail)
             curr->replyto   = curr->replynext = curr->replies[0] = 0;
             curr->msgh      = NULL;
 
-            if(jam)
+            if(tree_jam)
             {
-                curr->hdr.jamhdr = Jam_GetHdr(harea, i);
+                curr->hdr.jamhdr = jam ? jh_cur : memdup(jh_cur, sizeof(JAMHDR));
 
                 if(linkJamByCRC)
                 {
@@ -412,7 +427,8 @@ int linkArea(s_area * area, int netMail)
                 }
                 else
                 {
-                    curr->replyId = Jam_GetKludge(harea, i, JAMSFLD_REPLYID);
+                    curr->replyId = jam ? Jam_GetKludge(harea, i, JAMSFLD_REPLYID) :
+                                    Sqlite_GetKludge(harea, i, JAMSFLD_REPLYID);
                     stripDomain(curr->replyId);
                 }
             }
@@ -445,7 +461,7 @@ int linkArea(s_area * area, int netMail)
                              hashNums,
                              msgs[i].replyId,
                              0,
-                             (jam && linkJamByCRC) ? Jam_GetHdr(harea, i + 1)->ReplyCRC : 0);
+                             (tree_jam && linkJamByCRC) ? msgs[i].hdr.jamhdr->ReplyCRC : 0);
 
             if(curr == NULL)
             {
@@ -457,7 +473,8 @@ int linkArea(s_area * area, int netMail)
                 continue;
             }
 
-            if(curr->freeReply >= MAX_REPLY - 4 && (area->msgbType & (MSGTYPE_JAM | MSGTYPE_SDM)))
+            if(curr->freeReply >= MAX_REPLY - 4 &&
+               (area->msgbType & (MSGTYPE_JAM | MSGTYPE_SDM | MSGTYPE_SQLITE)))
             {
                 curr->freeReply--;
                 curr->replies[curr->freeReply - 1] = curr->replies[curr->freeReply];
@@ -475,7 +492,7 @@ int linkArea(s_area * area, int netMail)
 
             curr->replies[curr->freeReply] = i;
 
-            if(!jam)
+            if(!tree_jam)
             {
                 if(curr->hdr.xmsg->replies[curr->freeReply] != msgs[i].msgPos)
                 {
@@ -530,16 +547,25 @@ int linkArea(s_area * area, int netMail)
         }
 
         /* Pass 3rd : write information back to msgbase */
+        if(sqlite)
+        {
+            MsgLock(harea);
+        }
+
         for(i = 0; i < msgsNum; i++)
         {
             int j;
 
             if(msgs[i].msgId == NULL)
             {
+                if(sqlite)
+                {
+                    nfree(msgs[i].hdr.jamhdr);
+                }
                 continue;
             }
 
-            if(jam)
+            if(tree_jam)
             {
                 if((msgs[i].replyto != msgs[i].hdr.jamhdr->ReplyTo) ||
                    (msgs[i].replynext != msgs[i].hdr.jamhdr->ReplyNext) ||
@@ -552,11 +578,25 @@ int linkArea(s_area * area, int netMail)
 
                     msgs[i].hdr.jamhdr->ReplyTo   = msgs[i].replyto;
                     msgs[i].hdr.jamhdr->ReplyNext = msgs[i].replynext;
-                    Jam_WriteHdr(harea, msgs[i].hdr.jamhdr, i + 1);
+                    if(jam)
+                    {
+                        Jam_WriteHdr(harea, msgs[i].hdr.jamhdr, i + 1);
+                    }
+                    else
+                    {
+                        Sqlite_WriteReplyLinks(harea, (dword)(i + 1),
+                                               msgs[i].hdr.jamhdr->ReplyTo,
+                                               msgs[i].hdr.jamhdr->Reply1st,
+                                               msgs[i].hdr.jamhdr->ReplyNext);
+                    }
                 }
 
                 nfree(msgs[i].msgId);
                 nfree(msgs[i].replyId);
+                if(sqlite)
+                {
+                    nfree(msgs[i].hdr.jamhdr);
+                }
                 continue;
             }
 
@@ -599,6 +639,10 @@ int linkArea(s_area * area, int netMail)
             nfree(msgs[i].msgId);
             nfree(msgs[i].replyId);
             nfree(msgs[i].hdr.xmsg);
+        }
+        if(sqlite && harea->locked)
+        {
+            MsgUnlock(harea);
         }
         /* close everything, free all allocated memory */
         nfree(msgs);

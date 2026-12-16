@@ -347,7 +347,7 @@ void linkArea(s_area * area)
 
     w_log(LL_LINKING, "linking area %s...", area->areaName);
 
-    if(area->msgbType & MSGTYPE_JAM || area->msgbType & MSGTYPE_SDM)
+    if(area->msgbType & (MSGTYPE_JAM | MSGTYPE_SDM | MSGTYPE_SQLITE))
     {
         maxreply = 2;
     }
@@ -446,7 +446,7 @@ void linkArea(s_area * area)
                 crepl->msgPos = MsgMsgnToUid(harea, i);
 
                 /*  Save data for comparing */
-                if(area->msgbType & MSGTYPE_JAM || area->msgbType & MSGTYPE_SDM)
+                if(area->msgbType & (MSGTYPE_JAM | MSGTYPE_SDM | MSGTYPE_SQLITE))
                 {
                     linksptr->reply1st = xmsg.xmreply1st;
                     linksptr->replyNxt = xmsg.xmreplynext;
@@ -460,7 +460,7 @@ void linkArea(s_area * area)
 
                 if(linkNew)
                 {
-                    if(area->msgbType & MSGTYPE_JAM || area->msgbType & MSGTYPE_SDM)
+                    if(area->msgbType & (MSGTYPE_JAM | MSGTYPE_SDM | MSGTYPE_SQLITE))
                     {
                         if(xmsg.replyto || xmsg.xmreply1st || xmsg.xmreplynext)
                         {
@@ -691,7 +691,7 @@ void linkArea(s_area * area)
 
         for(i = 1, crepl = replmap, linksptr = links; i <= highMsg; i++, crepl++, linksptr++)
         {
-            if(area->msgbType & MSGTYPE_JAM || area->msgbType & MSGTYPE_SDM)
+            if(area->msgbType & (MSGTYPE_JAM | MSGTYPE_SDM | MSGTYPE_SQLITE))
             {
                 if((linksptr->replyToPos != crepl->replyToPos) ||
                    (linksptr->reply1st != crepl->reply1st) ||
